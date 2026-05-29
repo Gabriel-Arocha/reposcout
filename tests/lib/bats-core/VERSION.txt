@@ -1,0 +1,5 @@
+Vendored from: https://github.com/bats-core/bats-core
+Cloned: 2026-05-29T17:23:52+02:00
+Reason: bats-core test runner, used by tests/inventory.bats per the
+        constitution's Test-First-on-Helpers rule. We vendor it so the
+        90-second non-techy install path requires zero extra deps.

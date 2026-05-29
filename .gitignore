@@ -1,1 +1,10 @@
 agentic_engineering_training.html
+
+# Local-only files (not part of the public skill)
+demo/
+*.log
+.DS_Store
+Thumbs.db
+
+# Vendored bats-core's own git history (we vendor source only)
+tests/lib/bats-core/.git/
