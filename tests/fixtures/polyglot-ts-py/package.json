@@ -1,0 +1,11 @@
+{
+  "name": "polyglot-fixture-web",
+  "version": "0.0.1",
+  "description": "TypeScript half of the polyglot fixture.",
+  "scripts": {
+    "build": "tsc"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "monorepo-web",
+  "version": "0.0.1",
+  "description": "Web sub-project of the monorepo fixture.",
+  "scripts": {
+    "build": "echo building web"
+  }
+}

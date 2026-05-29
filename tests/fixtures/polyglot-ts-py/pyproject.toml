@@ -1,0 +1,5 @@
+[project]
+name = "polyglot-fixture"
+version = "0.0.1"
+description = "Polyglot Python+TypeScript fixture for inventory.sh tests"
+requires-python = ">=3.10"
