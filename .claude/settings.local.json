@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(uv --version)",
+      "Bash(uvx --version)",
+      "Bash(uvx *)",
+      "Bash(powershell *)",
+      "Bash(git *)"
+    ]
+  }
+}
