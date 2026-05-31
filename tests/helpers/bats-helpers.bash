@@ -68,22 +68,26 @@ print(d.get('$key'))
 # matches the 'name' or 'path' attribute; for arrays of scalars, matches
 # the value directly.
 # Usage: assert_json_array_contains "$output" "languages" "Python"
+#
+# Note: implementation uses `python3 -c '<code>' arg1 arg2` (NOT heredoc-on-
+# stdin); piping JSON via stdin AND using `python3 - <<EOF` for the code
+# silently discards the pipe because the heredoc wins as stdin.
 assert_json_array_contains() {
   local json="$1"
   local array_key="$2"
   local needle="$3"
-  printf '%s' "$json" | python3 - "$array_key" "$needle" <<'PY'
+  printf '%s' "$json" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 arr = d.get(sys.argv[1], [])
 
 def hit(item):
     if isinstance(item, dict):
-        return item.get('name') == sys.argv[2] or item.get('path') == sys.argv[2]
+        return item.get("name") == sys.argv[2] or item.get("path") == sys.argv[2]
     return item == sys.argv[2]
 
 sys.exit(0 if any(hit(x) for x in arr) else 1)
-PY
+' "$array_key" "$needle"
 }
 
 # Assert that a JSON array field does NOT contain a value.

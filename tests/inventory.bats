@@ -107,13 +107,13 @@ load 'helpers/bats-helpers'
   require_python3
   run_inventory "$(fixture single-python)"
   [ "$status" -eq 0 ]
-  printf '%s' "$output" | python3 - <<'PY'
+  printf '%s' "$output" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
-py = [l for l in d['languages'] if l['name'] == 'Python']
-assert py, f"Python not in languages: {d['languages']}"
-assert py[0]['percent'] >= 90, py[0]
-PY
+py = [l for l in d["languages"] if l["name"] == "Python"]
+assert py, "Python not in languages: " + repr(d["languages"])
+assert py[0]["percent"] >= 90, repr(py[0])
+'
 }
 
 @test "single-python: manifests includes pyproject.toml" {
@@ -144,13 +144,13 @@ PY
   require_python3
   run_inventory "$(fixture polyglot-ts-py)"
   [ "$status" -eq 0 ]
-  printf '%s' "$output" | python3 - <<'PY'
+  printf '%s' "$output" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
-langs = {l['name']: l['percent'] for l in d['languages']}
-assert langs.get('Python', 0) >= 10, langs
-assert langs.get('TypeScript', 0) >= 10, langs
-PY
+langs = {l["name"]: l["percent"] for l in d["languages"]}
+assert langs.get("Python", 0) >= 10, langs
+assert langs.get("TypeScript", 0) >= 10, langs
+'
 }
 
 @test "polyglot: manifests includes both pyproject.toml and package.json" {
@@ -194,15 +194,15 @@ setup_monorepo_mtimes() {
   setup_monorepo_mtimes
   run_inventory "$(fixture monorepo)"
   [ "$status" -eq 0 ]
-  printf '%s' "$output" | python3 - <<'PY'
+  printf '%s' "$output" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
-sp = {x['path']: x.get('last_modified', '') for x in d.get('sub_projects', [])}
-api = sp.get('packages/api', '')
-web = sp.get('packages/web', '')
-assert api and web, f"missing entries: {sp}"
-assert api > web, f"expected api ({api}) > web ({web})"
-PY
+sp = {x["path"]: x.get("last_modified", "") for x in d.get("sub_projects", [])}
+api = sp.get("packages/api", "")
+web = sp.get("packages/web", "")
+assert api and web, "missing entries: " + repr(sp)
+assert api > web, "expected api (" + str(api) + ") > web (" + str(web) + ")"
+'
 }
 
 # =============================================================================
