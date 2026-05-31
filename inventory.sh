@@ -280,9 +280,19 @@ unset 'prune_args[${#prune_args[@]}-1]'
 
 # Use parallel arrays for language line counts (bash 3.2 has no associative
 # arrays). LANG_NAMES_SEEN holds the language names in insertion order;
-# LANG_LINES holds the parallel line-count totals.
+# LANG_LINES holds the parallel line-count totals (populated AFTER the walk
+# via a batched xargs wc -l per language, because per-file wc forks are slow
+# on Git Bash and dominate runtime on repos with thousands of files).
 LANG_NAMES_SEEN=()
 LANG_LINES=()
+
+# Per-language path lists are written to a temp directory during the walk
+# and consumed by `xargs cat | wc -l` after the walk. One file per language
+# (filename = language name, contents = newline-separated absolute paths).
+LANG_TMP_DIR="$(mktemp -d 2>/dev/null || echo "/tmp/inventory.$$")"
+mkdir -p "$LANG_TMP_DIR"
+_cleanup_lang_tmp() { rm -rf "$LANG_TMP_DIR"; }
+trap _cleanup_lang_tmp EXIT
 
 total_files=0
 total_loc=0
@@ -316,31 +326,35 @@ while IFS= read -r abs_path; do
     entry_points+=("$rel")
   fi
 
-  # Language detection + line count (only for files we recognise).
+  # Language detection — record the path for post-walk batched line count.
+  # We do NOT call wc -l here because that's one fork per file; on repos
+  # with thousands of source files (FastAPI: ~2000) that's the dominant
+  # cost. Batched xargs wc -l after the walk is ~50-100x faster.
   lang="$(lang_for "$bn")"
   if [ -n "$lang" ] && [ -r "$abs_path" ]; then
-    lc=$(wc -l < "$abs_path" 2>/dev/null || echo 0)
-    # Strip whitespace wc-l may emit on macOS/BSD.
-    lc="${lc//[[:space:]]/}"
-    lc="${lc:-0}"
-
-    # Find or add to parallel arrays.
-    idx=-1
-    for i in "${!LANG_NAMES_SEEN[@]}"; do
-      if [ "${LANG_NAMES_SEEN[$i]}" = "$lang" ]; then
-        idx=$i
-        break
-      fi
-    done
-    if [ "$idx" -lt 0 ]; then
-      LANG_NAMES_SEEN+=("$lang")
-      LANG_LINES+=("$lc")
-    else
-      LANG_LINES[$idx]=$(( ${LANG_LINES[$idx]} + lc ))
-    fi
-    total_loc=$(( total_loc + lc ))
+    # Register the language on first sight.
+    case " ${LANG_NAMES_SEEN[*]:-} " in
+      *" $lang "*) ;;
+      *) LANG_NAMES_SEEN+=("$lang") ;;
+    esac
+    # Append the absolute path to the per-language list file.
+    printf '%s\n' "$abs_path" >> "$LANG_TMP_DIR/$lang"
   fi
 done < <(find "$TARGET_ABS" \( "${prune_args[@]}" \) -prune -o -type f -print 2>/dev/null)
+
+# Batched line counting per language. xargs runs cat in batches, all output
+# concatenated into wc -l. One pass per language regardless of file count.
+for lang in "${LANG_NAMES_SEEN[@]:-}"; do
+  [ -z "$lang" ] && continue
+  lc=0
+  if [ -f "$LANG_TMP_DIR/$lang" ]; then
+    lc=$(xargs cat < "$LANG_TMP_DIR/$lang" 2>/dev/null | wc -l)
+    lc="${lc//[[:space:]]/}"
+    lc="${lc:-0}"
+  fi
+  LANG_LINES+=("$lc")
+  total_loc=$(( total_loc + lc ))
+done
 
 # ----------------------------------------------------------------------------
 # Sub-project detection (monorepo)

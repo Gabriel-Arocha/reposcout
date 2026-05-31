@@ -2,6 +2,8 @@ agentic_engineering_training.html
 
 # Local-only files (not part of the public skill)
 demo/
+presentation.html
+.claude/settings.local.json
 *.log
 .DS_Store
 Thumbs.db
