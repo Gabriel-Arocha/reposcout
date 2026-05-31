@@ -48,27 +48,49 @@ Then announce, on one line: `Scouting <absolute-path>.`
 
 **Announce:** `Pass 1/6: taking inventory...`
 
-Invoke the helper via the Bash tool:
+There are two paths to choose from. Both are first-class — the skill is designed to work either way. Pick based on the host environment.
+
+### Path A — direct enumeration (preferred default)
+
+Use Claude Code's own tools to enumerate the repository structure. This is fast, gives you fine-grained control, and is the path the rest of the skill is designed around. Use these tools in roughly this order:
+
+- `Glob` on the target root for `*` (top-level files) and `**/{package.json,pyproject.toml,Cargo.toml,go.mod,pom.xml,build.gradle,*.csproj,Gemfile,composer.json,Package.swift,pubspec.yaml}` (manifests).
+- `Bash` for `git -C <target> rev-parse HEAD` (commit SHA), `git -C <target> branch --show-current` (branch), `git -C <target> remote get-url origin` (remote), `git -C <target> log --name-only --pretty=format: -n 30 | awk 'NF' | awk '!seen[$0]++' | head -20` (recent files).
+- `Glob` for source files by extension to identify the dominant language(s): `**/*.py`, `**/*.ts`, `**/*.go`, `**/*.rs`, `**/*.java`, etc.
+- `Glob` for the FR-019 secret-skip list: `.env` (exact, NOT `.env.example`), `**/secrets/*`, `**/secret/*`, `**/*.pem`, `**/*.key`, `**/credentials.*`, `**/service-account*.json`, `id_rsa`, `id_ed25519`. Record matching paths; do NOT Read them.
+- `Bash` for `grep -rE '\b(TODO|FIXME)\b' --include='*.py' --include='*.ts' --include='*.go' --include='*.rs' --include='*.java' --include='*.cs' <target> | wc -l` to get a TODO/FIXME tally (optional, useful for landmines).
+
+You now have the same facts the helper would have given you. Proceed to Pass 2.
+
+### Path B — `inventory.sh` (optional fast path on Linux / macOS / fast shells)
+
+If you're running where Bash fork overhead is low (native Linux, macOS, WSL), the helper script may be faster than direct enumeration on repos with thousands of files:
 
 ```bash
 bash ~/.claude/skills/reposcout/inventory.sh <target-absolute-path>
 ```
 
-The script emits a single JSON document on stdout describing the repository. Parse it.
+**Time-box this call.** If it hasn't returned within ~20 seconds, kill it and use Path A instead. On Git Bash on Windows the helper is slow because of per-file fork overhead; on those hosts, just use Path A from the start.
 
-### Handle errors strictly
+The script emits a single JSON document on stdout describing the repository. If you got a valid JSON back, parse it and use the fields the same way you would have gathered them in Path A.
 
+### Handle errors strictly (Path B only)
+
+If you used `inventory.sh` (Path B):
 - Exit 2 (`target path does not exist`): announce the message to the user and STOP. Do NOT write REPOSCOUT.md.
 - Exit 3 (`not readable`): announce and STOP.
 - Exit 5 (`not a directory`): announce and STOP.
 - Exit 64 (usage): you forgot the argument; correct and retry once.
+- Exit 124 or no return within ~20 seconds: kill and switch to Path A.
+
+If you used Path A: do the same path-validity checks yourself before Pass 2. `Bash: [ -d "$target" ] && [ -r "$target" ]` is enough. If the target is missing or unreadable, announce and STOP.
 
 ### Guard: non-code repository (User Story 3 / FR-008)
 
-If the inventory JSON satisfies ALL of:
-- `total_files <= 1`, AND
-- `languages` array is empty, AND
-- `manifests` array is empty,
+After enumerating (either path), if ALL of the following hold, the target is not a code repository:
+- Total recognised source files is 0 or 1, AND
+- No project manifest was found (no `package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`, `pom.xml`, `build.gradle`, `*.csproj`, `Gemfile`, etc.), AND
+- No recognised language was detected at >= 1% share,
 
 then this is not a code repository. Announce verbatim:
 
